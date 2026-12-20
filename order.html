@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Take order</title><link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="manifest" href="site.webmanifest"><meta name="theme-color" content="#5b1a08"><link rel="stylesheet" href="css/style.css"></head><body>
+<header class="top"><b>Take order</b><nav><button class="mini" onclick="logout()">Log out</button></nav></header>
+<main class="w"><div id="done"></div>
+<div class="panel"><h2>1. Table</h2><div class="f"><small>Table number</small><input id="tn" type="number" inputmode="numeric" min="1" placeholder="e.g. 4"></div>
+<div style="margin-top:12px"><small style="font-weight:700;color:var(--mut)">Tables with an open bill</small><div class="chiprow" id="open" style="margin-top:6px"></div></div></div>
+<details class="panel" id="cd"><summary><b style="font-size:1.1rem">2. Customer details</b> <small>(optional, so the bill can be emailed)</small></summary>
+<div class="mgrid"><div class="f s6"><small>Customer name</small><input id="cn" autocomplete="off" placeholder="Full name"></div>
+<div class="f s6"><small>Mobile number</small><div class="phone"><select id="cc" aria-label="Country code"></select><input id="cp" type="tel" inputmode="numeric" placeholder="Mobile number"></div></div>
+<div class="f s6"><small>Email <span style="font-weight:400">(optional)</span></small><input id="ce" type="email" placeholder="name@example.com"></div></div></details>
+<div class="panel"><h2>3. Dishes</h2><input id="s" type="search" placeholder="Search dishes" aria-label="Search dishes"><div class="chiprow" id="fil" style="margin:12px 0"></div><div id="list"></div></div>
+<div class="panel"><h2>Orders I took recently</h2><div id="recent"></div></div></main>
+<div class="wbar"><div><b id="cnt">0 items</b><br><small id="tot">₹0</small></div><button class="btn" id="review" disabled>Review order</button></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script src="lib/dishopts.js"></script>
+<script>
+guard();requireRole(['waiter','cashier','manager','owner']);
+let items=[],cart=[],flt='all',qs='',ME='';
+const qtyOf=id=>cart.filter(l=>l.id==id).reduce((a,l)=>a+l.q,0),lkey=(id,o,n)=>id+'|'+[...o].sort().join(',')+'|'+String(n||'').trim().toLowerCase();
+function addLine(id,o,n,q){const k=lkey(id,o,n),e=cart.find(l=>l.k==k);if(e)e.q=Math.max(0,Math.min(20,e.q+q));else if(q>0)cart.push({k,id:+id,q:Math.min(20,q),o:[...o].sort(),n:String(n||'').trim()});cart=cart.filter(l=>l.q>0)}
+const unitOf=l=>{const i=items.find(x=>x.id==l.id);return i?DishOpts.unit(i,l.o):0};$('#list').innerHTML=SK.lines(7);$('#recent').innerHTML=SK.lines(2);
+$('#cc').innerHTML=CC.map(([n,c])=>`<option value="${c}">${n} (+${c})</option>`).join('');
+const toast=(m,t)=>{let b=$('#toasts');if(!b){b=document.createElement('div');b.id='toasts';document.body.append(b)}const e=document.createElement('div');e.className='toast '+(t||'');e.textContent=m;b.append(e);requestAnimationFrame(()=>e.classList.add('in'));setTimeout(()=>{e.classList.remove('in');setTimeout(()=>e.remove(),400)},3500)};
+const tagsIn=()=>[...new Set(items.map(i=>i.tag).filter(Boolean))];
+const match=i=>{if(qs&&!(i.name+' '+(i.description||'')+' '+i.category).toLowerCase().includes(qs))return false;if(flt=='veg')return i.veg!==false;if(flt=='nv')return i.veg===false;if(flt.startsWith('t:'))return i.tag==flt.slice(2);return true};
+const ctl=id=>{const q=qtyOf(id);return q?`<div class="wstep"><button data-d="-1" data-id="${id}" aria-label="Remove one">−</button><b>${q}</b><button data-d="1" data-id="${id}" aria-label="Add one">+</button></div>`:`<button class="wadd" data-d="1" data-id="${id}">ADD</button>`};
+const totals=()=>{let n=0,t=0;cart.forEach(l=>{n+=l.q;t+=l.q*unitOf(l)});return{n,t}};
+function draw(){items.forEach(i=>{const e=document.getElementById('c'+i.id);if(e)e.innerHTML=ctl(i.id)});const{n,t}=totals();$('#cnt').textContent=n+(n==1?' item':' items');$('#tot').textContent=money(t);$('#review').disabled=!n}
+function render(){const v=items.filter(match),cats=[...new Set(v.map(i=>i.category))];
+ $('#fil').innerHTML=[['all','All'],['veg','Veg'],['nv','Non-veg']].concat(tagsIn().map(t=>['t:'+t,t])).map(([k,l])=>`<button class="chip${flt==k?' on':''}" data-f="${safe(k)}">${safe(l)}</button>`).join('');
+ $('#list').innerHTML=cats.map(c=>`<h3 style="margin:16px 0 4px;font-family:Fraunces,Georgia,serif;color:var(--brand)">${safe(c)}</h3>`+v.filter(i=>i.category==c).map(i=>`<div class="wi"><div class="nm"><b><span class="vm${i.veg===false?' nv':''}"></span>${safe(i.name)}${i.tag?`<span class="badge">${safe(i.tag)}</span>`:''}</b><small>${money(i.price)}${i.description?' | '+safe(i.description):''}</small></div><div id="c${i.id}">${ctl(i.id)}</div></div>`).join('')).join('')||'<p class="empty" style="padding:14px 0">No dishes match.</p>';draw()}
+async function loadMenu(){const{data}=await sb.from('menu_items').select('*').eq('available',true).order('category').order('name');items=data||[];
+ cart=cart.filter(l=>{const i=items.find(x=>x.id==l.id);return i&&!DishOpts.problem(i,DishOpts.clean(i,l.o))});render()}
+async function loadOpen(){const{data}=await sb.from('sessions').select('table_no').eq('status','open').order('table_no');
+ $('#open').innerHTML=(data||[]).map(s=>`<button class="chip${$('#tn').value==s.table_no?' on':''}" data-t="${s.table_no}">Table ${s.table_no}</button>`).join('')||'<small>No open bills right now.</small>'}
+const ST={placed:'Waiting for manager',accepted:'In kitchen queue',cooking:'Cooking',ready:'Ready to serve',served:'Served',cancelled:'Cancelled'};
+async function loadRecent(){if(!ME){const{data}=await sb.auth.getUser();ME=((data&&data.user&&data.user.email)||'').toLowerCase()}
+ const{data}=await sb.from('orders').select('id,table_no,status,items,created_at,total').eq('taken_by',ME).order('created_at',{ascending:false}).limit(8);
+ $('#recent').innerHTML=(data||[]).map(o=>`<div class="line"><span><b>Table ${o.table_no}</b> <span class="st ${o.status}">${ST[o.status]||o.status}</span><br><small>${o.items.map(i=>DishOpts.line(i,false)).join(', ')} | ${ago(o.created_at)} ago</small></span><b>${money(o.total)}</b></div>`).join('')||'<p class="empty">Orders you take will show here with their live status.</p>'}
+const bump=async(id,d)=>{const i=items.find(x=>x.id==id);
+ if(i&&DishOpts.has(i)){if(d>0){const r=await DishOpts.pick(i);if(r)addLine(id,r.sel,r.note,r.qty)}else{const ls=cart.filter(l=>l.id==id);if(ls.length)ls[ls.length-1].q--;cart=cart.filter(l=>l.q>0)}}
+ else addLine(id,[],'',d);draw()};
+$('#list').onclick=e=>{const b=e.target.closest('button[data-d]');if(b)bump(b.dataset.id,+b.dataset.d)};
+$('#fil').onclick=e=>{const b=e.target.closest('[data-f]');if(b){flt=b.dataset.f;render()}};
+$('#s').addEventListener('input',e=>{qs=e.target.value.trim().toLowerCase();render()});
+$('#open').onclick=e=>{const b=e.target.closest('[data-t]');if(b){$('#tn').value=b.dataset.t;loadOpen()}};
+$('#tn').addEventListener('input',loadOpen);
+// ---- checks before sending
+function details(){const name=$('#cn').value.trim(),em=$('#ce').value.trim(),c=$('#cc').value;let d=$('#cp').value.replace(/\D/g,'');if(c=='91')d=d.replace(/^(91|0)(?=\d{10}$)/,'');
+ if(!(name||d||em))return{ok:true,name:null,phone:null,email:null};
+ if(!name)return{err:'Enter the customer name.'};
+ if(!(c=='91'?/^[6-9]\d{9}$/.test(d):/^\d{6,14}$/.test(d)))return{err:c=='91'?'Enter a valid 10-digit mobile number.':'Enter a valid mobile number.'};
+ if(em&&!/^\S+@\S+\.\S+$/.test(em))return{err:'That email address looks incorrect.'};
+ return{ok:true,name,phone:'+'+c+d,email:em||null}}
+$('#review').onclick=()=>{const tn=+$('#tn').value;if(!tn||tn<1){toast('Enter the table number first.','err');$('#tn').focus();return}
+ const d=details();if(d.err){$('#cd').open=true;toast(d.err,'err');return}openReview(tn,d)};
+function openReview(tn,d){const o=document.createElement('div');o.className='mdl';
+ o.innerHTML=`<div class="mdl-c" role="dialog" aria-modal="true"><h3 style="font-family:Fraunces,Georgia,serif;color:var(--brand);margin-bottom:4px">Review order</h3><p style="margin-bottom:8px">Table <b>${tn}</b>${d.name?' | '+safe(d.name):''}</p><div id="rv"></div>
+ <textarea id="rnote" rows="2" maxlength="300" placeholder="Note for the kitchen (optional), e.g. no onion" style="margin-top:12px"></textarea><p class="msg" id="rmsg"></p>
+ <button class="btn" data-send>Send to kitchen</button><button class="btn ghost" data-close>Back</button></div>`;
+ document.body.append(o);requestAnimationFrame(()=>o.classList.add('in'));
+ const close=()=>{o.classList.remove('in');setTimeout(()=>o.remove(),250)};
+ const lines=()=>{if(!cart.length){close();return}let t=0;
+  o.querySelector('#rv').innerHTML=cart.map(l=>{const i=items.find(x=>x.id==l.id);if(!i)return'';const u=unitOf(l),nm=DishOpts.names(i,l.o);t+=u*l.q;return `<div class="wi"><div class="nm"><b>${safe(i.name)}</b>${nm.length?`<small>${safe(nm.join(', '))}</small>`:''}${l.n?`<small class="onote">“${safe(l.n)}”</small>`:''}<small>${money(u)} each</small></div><div class="wstep"><button data-d="-1" data-k="${safe(l.k)}">−</button><b>${l.q}</b><button data-d="1" data-k="${safe(l.k)}">+</button></div><b style="min-width:70px;text-align:right">${money(u*l.q)}</b></div>`}).join('')+`<div class="line tot"><span>Total</span><span>${money(t)}</span></div>`;draw()};
+ lines();
+ o.onclick=async e=>{const b=e.target.closest('button');
+  if(e.target===o||(b&&b.dataset.close!==undefined))return close();
+  if(b&&b.dataset.d){const l=cart.find(x=>x.k==b.dataset.k);if(l){l.q=Math.max(0,Math.min(20,l.q+ +b.dataset.d));cart=cart.filter(x=>x.q>0)}draw();return lines()}
+  if(b&&b.dataset.send!==undefined){b.disabled=true;b.textContent='Sending...';
+   const{error}=await sb.rpc('staff_place_order',{p_table:tn,p_items:cart.map(l=>({id:l.id,qty:l.q,opts:l.o,note:l.n||undefined})),p_note:o.querySelector('#rnote').value.trim()||null,p_name:d.name,p_phone:d.phone,p_email:d.email});
+   if(error){o.querySelector('#rmsg').textContent=/role cannot/i.test(error.message)?'Your role cannot take orders.':/option required|choose only one/i.test(error.message||'')?'A dish is missing a required option. Remove it and add it again.':'Could not send the order. Please try again.';b.disabled=false;b.textContent='Send to kitchen';return}
+   close();cart=[];$('#cn').value=$('#cp').value=$('#ce').value='';$('#cd').open=false;draw();
+   $('#done').innerHTML=`<div class="okbox">Order sent to the kitchen for Table ${tn}.</div>`;setTimeout(()=>$('#done').innerHTML='',8000);window.scrollTo({top:0,behavior:'smooth'});toast('Order sent for Table '+tn,'ok');$('#tn').value='';loadOpen();loadRecent()}}}
+loadMenu();loadOpen();loadRecent();setInterval(loadOpen,30000);setInterval(loadRecent,30000);
+sb.channel('w').on('postgres_changes',{event:'*',schema:'public',table:'orders'},loadRecent).on('postgres_changes',{event:'*',schema:'public',table:'menu_items'},loadMenu).subscribe();
+</script></body></html>

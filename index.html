@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Waiter login</title><link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="manifest" href="site.webmanifest"><meta name="theme-color" content="#5b1a08"><link rel="stylesheet" href="css/style.css"></head><body>
+<div class="login"><img class="logo" src="img/logo.png" alt="Cafetra"><h1>Waiter login</h1><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password">
+<p class="msg" id="msg"></p><button class="btn" id="go" style="width:100%">Log in</button></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/app.js"></script>
+<script>
+const go=async()=>{const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});if(error)return $('#msg').textContent='Wrong email or password.';location.href='order.html'};
+$('#go').onclick=go;$('#pw').addEventListener('keydown',e=>{if(e.key==='Enter')go()});sb.auth.getSession().then(({data})=>data.session&&(location.href='order.html'));
+</script></body></html>
