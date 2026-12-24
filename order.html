@@ -34,7 +34,7 @@ async function loadMenu(){const{data}=await sb.from('menu_items').select('*').eq
  cart=cart.filter(l=>{const i=items.find(x=>x.id==l.id);return i&&!DishOpts.problem(i,DishOpts.clean(i,l.o))});render()}
 async function loadOpen(){const{data}=await sb.from('sessions').select('table_no').eq('status','open').order('table_no');
  $('#open').innerHTML=(data||[]).map(s=>`<button class="chip${$('#tn').value==s.table_no?' on':''}" data-t="${s.table_no}">Table ${s.table_no}</button>`).join('')||'<small>No open bills right now.</small>'}
-const ST={placed:'Waiting for manager',accepted:'In kitchen queue',cooking:'Cooking',ready:'Ready to serve',served:'Served',cancelled:'Cancelled'};
+const ST={held:'On hold (next course)',placed:'Waiting for manager',accepted:'In kitchen queue',cooking:'Cooking',ready:'Ready to serve',served:'Served',cancelled:'Cancelled'};
 async function loadRecent(){if(!ME){const{data}=await sb.auth.getUser();ME=((data&&data.user&&data.user.email)||'').toLowerCase()}
  const{data}=await sb.from('orders').select('id,table_no,status,items,created_at,total').eq('taken_by',ME).order('created_at',{ascending:false}).limit(8);
  $('#recent').innerHTML=(data||[]).map(o=>`<div class="line"><span><b>Table ${o.table_no}</b> <span class="st ${o.status}">${ST[o.status]||o.status}</span><br><small>${o.items.map(i=>DishOpts.line(i,false)).join(', ')} | ${ago(o.created_at)} ago</small></span><b>${money(o.total)}</b></div>`).join('')||'<p class="empty">Orders you take will show here with their live status.</p>'}
